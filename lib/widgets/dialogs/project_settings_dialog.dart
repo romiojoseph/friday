@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:path/path.dart' as p;
 import 'package:phosphoricons_flutter/phosphoricons_flutter.dart';
 import '../../models/exclusions_config.dart';
@@ -191,10 +191,9 @@ class _ProjectSettingsDialogState extends State<ProjectSettingsDialog> {
                   // Project Name
                   Text(
                     'Project Name',
-                    style: AppTypography.body.copyWith(
-                      color: AppColors.neutral9,
+                    style: AppTypography.caption.copyWith(
+                      color: AppColors.neutral8,
                       fontWeight: FontWeight.w600,
-                      fontSize: 14,
                     ),
                   ),
                   const SizedBox(height: AppSpacing.xs),
@@ -208,10 +207,9 @@ class _ProjectSettingsDialogState extends State<ProjectSettingsDialog> {
                   // Source
                   Text(
                     'Source File or Folder',
-                    style: AppTypography.body.copyWith(
-                      color: AppColors.neutral9,
+                    style: AppTypography.caption.copyWith(
+                      color: AppColors.neutral8,
                       fontWeight: FontWeight.w600,
-                      fontSize: 14,
                     ),
                   ),
                   const SizedBox(height: AppSpacing.xs),
@@ -247,10 +245,9 @@ class _ProjectSettingsDialogState extends State<ProjectSettingsDialog> {
                   // Destination
                   Text(
                     'Destination Folder',
-                    style: AppTypography.body.copyWith(
-                      color: AppColors.neutral9,
+                    style: AppTypography.caption.copyWith(
+                      color: AppColors.neutral8,
                       fontWeight: FontWeight.w600,
-                      fontSize: 14,
                     ),
                   ),
                   const SizedBox(height: AppSpacing.xs),

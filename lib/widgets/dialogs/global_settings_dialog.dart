@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:phosphoricons_flutter/phosphoricons_flutter.dart';
 import '../../models/settings.dart';
 import '../../services/explorer_service.dart';
@@ -83,58 +83,57 @@ class _GlobalSettingsDialogState extends State<GlobalSettingsDialog> {
 
           const SizedBox(height: AppSpacing.lg),
 
-            Text(
-              'Global backup folder (optional)',
-              style: AppTypography.body.copyWith(
-                color: AppColors.neutral9,
-                fontWeight: FontWeight.w600,
-                fontSize: 14,
+          Text(
+            'Global backup folder (optional)',
+            style: AppTypography.caption.copyWith(
+              color: AppColors.neutral8,
+              fontWeight: FontWeight.w600,
+            ),
+          ),
+          const SizedBox(height: AppSpacing.xs),
+          Row(
+            children: [
+              Expanded(
+                child: AppTextField(
+                  controller: _globalDirController,
+                  placeholder: r'D:\FridayBackups',
+                ),
               ),
-            ),
-            const SizedBox(height: AppSpacing.xs),
-            Row(
-              children: [
-                Expanded(
-                  child: AppTextField(
-                    controller: _globalDirController,
-                    placeholder: r'D:\FridayBackups',
-                  ),
-                ),
-                const SizedBox(width: AppSpacing.sm),
-                AppButton(
-                  variant: ButtonVariant.secondary,
-                  icon: const PhosphorIcon(PhosphorIconsDuotone.folderOpen),
-                  hoverIcon: const PhosphorIcon(PhosphorIconsFill.folderOpen),
-                  text: 'Browse',
-                  onClick: _browse,
-                ),
-              ],
-            ),
-            const SizedBox(height: AppSpacing.xxs),
-            Text(
-              'If set, projects can opt-in to store backups under this folder.',
-              style: AppTypography.caption.copyWith(
-                color: AppColors.neutral7,
-                fontSize: 12,
+              const SizedBox(width: AppSpacing.sm),
+              AppButton(
+                variant: ButtonVariant.secondary,
+                icon: const PhosphorIcon(PhosphorIconsDuotone.folderOpen),
+                hoverIcon: const PhosphorIcon(PhosphorIconsFill.folderOpen),
+                text: 'Browse',
+                onClick: _browse,
               ),
+            ],
+          ),
+          const SizedBox(height: AppSpacing.xxs),
+          Text(
+            'If set, projects can opt-in to store backups under this folder.',
+            style: AppTypography.caption.copyWith(
+              color: AppColors.neutral7,
+              fontSize: 12,
             ),
+          ),
 
-            const SizedBox(height: AppSpacing.xl),
+          const SizedBox(height: AppSpacing.xl),
 
-            // Footer
-            AppDialogFooter(
-              children: [
-                AppButton(
-                  variant: ButtonVariant.primary,
-                  icon: const PhosphorIcon(PhosphorIconsDuotone.checkCircle),
-                  hoverIcon: const PhosphorIcon(PhosphorIconsFill.checkCircle),
-                  text: 'Save',
-                  onClick: _save,
-                ),
-              ],
-            ),
-          ],
-        ),
-      );
+          // Footer
+          AppDialogFooter(
+            children: [
+              AppButton(
+                variant: ButtonVariant.primary,
+                icon: const PhosphorIcon(PhosphorIconsDuotone.checkCircle),
+                hoverIcon: const PhosphorIcon(PhosphorIconsFill.checkCircle),
+                text: 'Save',
+                onClick: _save,
+              ),
+            ],
+          ),
+        ],
+      ),
+    );
   }
 }

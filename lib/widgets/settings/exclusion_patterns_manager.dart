@@ -1,5 +1,5 @@
 import 'dart:io';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:path/path.dart' as p;
 import 'package:phosphoricons_flutter/phosphoricons_flutter.dart';
@@ -222,10 +222,9 @@ class _ExclusionPatternsManagerState extends State<ExclusionPatternsManager> {
           children: [
             Text(
               'Exclusion Rules & Filters',
-              style: AppTypography.body.copyWith(
-                color: AppColors.neutral9,
+              style: AppTypography.caption.copyWith(
+                color: AppColors.neutral8,
                 fontWeight: FontWeight.w600,
-                fontSize: 14,
               ),
             ),
             const SizedBox(height: AppSpacing.xxs),
@@ -391,8 +390,8 @@ class _ExclusionPatternsManagerState extends State<ExclusionPatternsManager> {
           children: [
             Text(
               'Active Exclusions (${_patterns.length})',
-              style: AppTypography.body.copyWith(
-                color: AppColors.neutral9,
+              style: AppTypography.caption.copyWith(
+                color: AppColors.neutral8,
                 fontWeight: FontWeight.w600,
                 fontSize: 13,
               ),

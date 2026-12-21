@@ -1,7 +1,7 @@
 import 'dart:async';
 import 'dart:io';
 import 'dart:isolate';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:path/path.dart' as p;
 import '../models/app_data.dart';
 import '../models/backup_item.dart';
@@ -27,7 +27,6 @@ class BackupProvider extends ChangeNotifier {
     _initialize();
   }
 
-  AppData get appData => _appData;
   Settings get settings => _appData.settings;
   List<Project> get projects => _appData.projects;
   bool get isLoading => _isLoading;
@@ -187,18 +186,19 @@ class BackupProvider extends ChangeNotifier {
     currentList.add(project);
     _appData = _appData.copyWith(projects: currentList);
     notifyListeners();
-    await _databaseService.saveProjects(currentList);
+    await _databaseService.upsertProject(project);
     unawaited(refreshProjects());
     return true;
   }
 
   Future<bool> editProject(int index, Project updated) async {
     if (index < 0 || index >= _appData.projects.length) return false;
+    final oldProject = _appData.projects[index];
     final currentList = List<Project>.from(_appData.projects);
     currentList[index] = updated;
     _appData = _appData.copyWith(projects: currentList);
     notifyListeners();
-    await _databaseService.saveProjects(currentList);
+    await _databaseService.renameAndUpdateProject(oldProject.name, updated);
     unawaited(refreshProjects());
     return true;
   }
@@ -206,10 +206,10 @@ class BackupProvider extends ChangeNotifier {
   Future<bool> removeProject(int index) async {
     if (index < 0 || index >= _appData.projects.length) return false;
     final currentList = List<Project>.from(_appData.projects);
-    currentList.removeAt(index);
+    final removed = currentList.removeAt(index);
     _appData = _appData.copyWith(projects: currentList);
     notifyListeners();
-    await _databaseService.saveProjects(currentList);
+    await _databaseService.deleteProjectAndBackups(removed.name);
     unawaited(refreshProjects());
     return true;
   }
@@ -250,10 +250,6 @@ class BackupProvider extends ChangeNotifier {
       ));
 
       if (res.success && res.newVersion != null) {
-        if (res.backupItem != null) {
-          await _databaseService.insertBackupRecord(project.name, res.backupItem!);
-        }
-
         final updatedHashes = Map<String, String>.from(project.backupHashes);
         if (res.zipName != null && res.zipHash != null) {
           updatedHashes[res.zipName!] = res.zipHash!;
@@ -270,7 +266,11 @@ class BackupProvider extends ChangeNotifier {
         final currentList = List<Project>.from(_appData.projects);
         currentList[index] = updatedProject;
         _appData = _appData.copyWith(projects: currentList);
-        await _databaseService.saveProjects(currentList);
+        await _databaseService.recordBackupAndUpdateProject(
+          project.name,
+          res.backupItem,
+          updatedProject,
+        );
       }
 
       await refreshProjects();
@@ -307,7 +307,7 @@ class BackupProvider extends ChangeNotifier {
         final currentList = List<Project>.from(_appData.projects);
         currentList[index] = project;
         _appData = _appData.copyWith(projects: currentList);
-        await _databaseService.saveProjects(currentList);
+        await _databaseService.upsertProject(project);
       }
 
       await refreshProjects();
@@ -328,8 +328,6 @@ class BackupProvider extends ChangeNotifier {
       settings,
       filenames,
     ));
-
-    await _databaseService.deleteBackupRecords(filenames);
 
     final updatedHashes = Map<String, String>.from(project.backupHashes);
     bool deletedLatest = false;
@@ -357,7 +355,7 @@ class BackupProvider extends ChangeNotifier {
     final currentList = List<Project>.from(_appData.projects);
     currentList[index] = project;
     _appData = _appData.copyWith(projects: currentList);
-    await _databaseService.saveProjects(currentList);
+    await _databaseService.deleteBackupsAndUpdateProject(filenames, project);
 
     await refreshProjects();
     return deleted;

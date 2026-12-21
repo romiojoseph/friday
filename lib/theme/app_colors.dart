@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 class AppColors {
   AppColors._();
@@ -64,4 +64,9 @@ class AppColors {
   static const Color diffDeleted = Color(0xFFEF4444);
   static const Color diffSkipped = Color(0xFFFFB366);
   static const Color diffUnchanged = Color(0xFF9CA3AF);
+
+  // Window controls (macOS traffic lights)
+  static const Color windowClose = Color(0xFFFF5F57);
+  static const Color windowMinimize = Color(0xFFFEBC2E);
+  static const Color windowMaximize = Color(0xFF28C840);
 }

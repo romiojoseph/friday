@@ -54,20 +54,6 @@ class ProjectScanResult {
   });
 }
 
-class CompiledExclusionRule {
-  final RegExp fullPathRegex;
-  final RegExp segmentRegex;
-  final String rawRule;
-  final bool isDirOnly;
-
-  CompiledExclusionRule({
-    required this.fullPathRegex,
-    required this.segmentRegex,
-    required this.rawRule,
-    required this.isDirOnly,
-  });
-}
-
 class BackupService {
   const BackupService();
 
@@ -83,76 +69,6 @@ class BackupService {
       return p.join(base, Formatters.sanitizeFilename(proj.name));
     }
     return base;
-  }
-
-  List<String> parseExclusionRules(String rulesStr) {
-    final patterns = <String>[];
-    final parts = rulesStr.split(RegExp(r'[\n,]'));
-    for (final part in parts) {
-      final clean = part.trim();
-      if (clean.isNotEmpty) {
-        patterns.add(clean);
-      }
-    }
-    return patterns;
-  }
-
-  List<CompiledExclusionRule> parseCompiledRules(String rulesStr) {
-    final patterns = parseExclusionRules(rulesStr);
-    final compiled = <CompiledExclusionRule>[];
-
-    for (final pattern in patterns) {
-      final cleanPattern = p.posix.normalize(pattern.replaceAll(r'\', '/').trim());
-      if (cleanPattern.isEmpty) continue;
-
-      final isDirPattern = cleanPattern.endsWith('/');
-      final rule = isDirPattern
-          ? cleanPattern.substring(0, cleanPattern.length - 1)
-          : cleanPattern;
-
-      final escaped = RegExp.escape(rule).replaceAll(r'\*', '.*').replaceAll(r'\?', '.');
-      final regex = RegExp('^$escaped\$', caseSensitive: false);
-
-      compiled.add(CompiledExclusionRule(
-        fullPathRegex: regex,
-        segmentRegex: regex,
-        rawRule: rule.toLowerCase(),
-        isDirOnly: isDirPattern,
-      ));
-    }
-
-    return compiled;
-  }
-
-  bool isPathExcluded(String relPath, List<String> patterns) {
-    final config = ExclusionsConfig(patterns: patterns);
-    return config.isExcluded(p.basename(relPath), relativePath: relPath.replaceAll(r'\', '/'));
-  }
-
-  bool isPathExcludedCompiled(String relPath, List<CompiledExclusionRule> rules) {
-    final slashPath = p.posix.normalize(relPath.replaceAll(r'\', '/'));
-    final parts = slashPath.split('/');
-
-    for (final rule in rules) {
-      // Match full path exactly or by glob
-      if (rule.fullPathRegex.hasMatch(slashPath)) {
-        return true;
-      }
-
-      // Check each path segment
-      for (int i = 0; i < parts.length; i++) {
-        final part = parts[i];
-        final isLastPart = i == parts.length - 1;
-
-        if (rule.segmentRegex.hasMatch(part) || part.toLowerCase() == rule.rawRule) {
-          if (rule.isDirOnly && isLastPart) {
-            continue;
-          }
-          return true;
-        }
-      }
-    }
-    return false;
   }
 
   List<FileDiffEntry> computeDiffs(

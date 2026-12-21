@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import '../../models/file_diff_entry.dart';
 import '../../models/project.dart';
 import '../../theme/app_colors.dart';
@@ -48,9 +48,8 @@ class PreviewDialog extends StatelessWidget {
                 Text(
                   project.name,
                   style: AppTypography.body.copyWith(
-                    color: AppColors.neutral11,
-                    fontWeight: FontWeight.bold,
-                    fontSize: 14,
+                    color: AppColors.neutral9,
+                    fontWeight: FontWeight.w600,
                   ),
                 ),
                 Text(

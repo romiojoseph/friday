@@ -1,6 +1,7 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:phosphoricons_flutter/phosphoricons_flutter.dart';
 import 'package:url_launcher/url_launcher.dart';
+import 'models/backup_item.dart';
 import 'models/project.dart';
 import 'providers/backup_provider.dart';
 import 'services/backup_service.dart';
@@ -14,11 +15,11 @@ import 'widgets/common/spinner.dart';
 import 'widgets/common/toast_overlay.dart';
 import 'widgets/dialogs/confirm_dialog.dart';
 import 'widgets/dialogs/global_settings_dialog.dart';
-import 'widgets/dialogs/history_dialog.dart';
 import 'widgets/dialogs/preview_dialog.dart';
 import 'widgets/dialogs/project_settings_dialog.dart';
 import 'widgets/header/app_header.dart';
-import 'widgets/project_card/project_card.dart';
+import 'widgets/project_detail/project_detail_pane.dart';
+import 'widgets/project_detail/project_sidebar.dart';
 
 class HomeScreen extends StatefulWidget {
   final BackupProvider provider;
@@ -31,11 +32,54 @@ class HomeScreen extends StatefulWidget {
 
 class _HomeScreenState extends State<HomeScreen> {
   final List<ToastData> _toasts = [];
+  int _selectedIndex = 0;
+  final Map<String, List<BackupItem>> _historyCache = {};
+  List<BackupItem> _historyRows = [];
+  bool _isHistoryLoading = false;
+  String? _loadedHistorySource;
 
   @override
   void initState() {
     super.initState();
     widget.provider.onToast = _showToast;
+    _loadHistoryForSelected();
+  }
+
+  Future<void> _loadHistoryForSelected({bool force = false}) async {
+    final projects = widget.provider.projects;
+    if (projects.isEmpty) {
+      if (mounted) {
+        setState(() {
+          _historyRows = [];
+          _loadedHistorySource = null;
+        });
+      }
+      return;
+    }
+    if (_selectedIndex >= projects.length) {
+      _selectedIndex = projects.length - 1;
+    }
+    final proj = projects[_selectedIndex];
+    if (!force && _loadedHistorySource == proj.source) return;
+
+    if (!force && _historyCache.containsKey(proj.source)) {
+      setState(() {
+        _historyRows = _historyCache[proj.source]!;
+        _isHistoryLoading = false;
+        _loadedHistorySource = proj.source;
+      });
+      return;
+    }
+
+    setState(() => _isHistoryLoading = true);
+    final rows = await widget.provider.fetchBackups(_selectedIndex);
+    if (!mounted) return;
+    setState(() {
+      _historyCache[proj.source] = rows;
+      _historyRows = rows;
+      _isHistoryLoading = false;
+      _loadedHistorySource = proj.source;
+    });
   }
 
   void _showToast(String text, String type) {
@@ -106,6 +150,11 @@ class _HomeScreenState extends State<HomeScreen> {
     final res = await widget.provider.removeProject(index);
     if (res) {
       _showToast('Project removed successfully.', 'success');
+      if (_selectedIndex >= widget.provider.projects.length &&
+          _selectedIndex > 0) {
+        _selectedIndex = widget.provider.projects.length - 1;
+      }
+      await _loadHistoryForSelected(force: true);
     } else {
       _showToast('Failed to remove project.', 'error');
     }
@@ -115,6 +164,7 @@ class _HomeScreenState extends State<HomeScreen> {
     final res = await widget.provider.triggerBackup(index, note);
     if (res.success) {
       _showToast(res.message, 'success');
+      await _loadHistoryForSelected(force: true);
       return true;
     } else if (res.skipped) {
       _showToast(res.message, 'info');
@@ -125,34 +175,23 @@ class _HomeScreenState extends State<HomeScreen> {
     }
   }
 
-  Future<void> _onHistory(int index) async {
-    final project = widget.provider.projects[index];
-    final rows = await widget.provider.fetchBackups(index);
-    if (!mounted) return;
-
-    await HistoryDialog.show(
+  Future<bool> _onDeleteBackups(int index, List<String> filenames) async {
+    final ok = await ConfirmDialog.show(
       context,
-      project: project,
-      rows: rows,
-      onDeleteMultiple: (filenames) async {
-        final ok = await ConfirmDialog.show(
-          context,
-          title: 'Delete ${filenames.length} backup version(s)?',
-          message:
-              'This will permanently delete the selected backup zip files from Friday\'s storage.',
-          details: filenames.join('\n'),
-          confirmText: 'Delete Selected',
-          cancelText: 'Cancel',
-          variant: ButtonVariant.danger,
-        );
-        if (!ok) return false;
-
-        final count = await widget.provider.deleteBackups(index, filenames);
-        _showToast('$count backup version(s) deleted successfully.', 'success');
-        return count > 0;
-      },
-      showToast: _showToast,
+      title: 'Delete ${filenames.length} backup version(s)?',
+      message:
+          'This will permanently delete the selected backup zip files from Friday\'s storage.',
+      details: filenames.join('\n'),
+      confirmText: 'Delete Selected',
+      cancelText: 'Cancel',
+      variant: ButtonVariant.danger,
     );
+    if (!ok) return false;
+
+    final count = await widget.provider.deleteBackups(index, filenames);
+    _showToast('$count backup version(s) deleted successfully.', 'success');
+    await _loadHistoryForSelected(force: true);
+    return count > 0;
   }
 
   Future<void> _onPreview(int index) async {
@@ -236,72 +275,74 @@ class _HomeScreenState extends State<HomeScreen> {
                           ),
                         ),
                       )
-                    : SingleChildScrollView(
-                        padding: const EdgeInsets.all(AppSpacing.lg),
-                        child: LayoutBuilder(
-                          builder: (context, gridConstraints) {
-                            const spacing = AppSpacing.md;
-                            const minCardWidth = 360.0;
-                            int crossAxisCount =
-                                (gridConstraints.maxWidth / minCardWidth)
-                                    .floor();
-                            if (crossAxisCount < 1) crossAxisCount = 1;
-                            if (crossAxisCount > 3) crossAxisCount = 3;
-
-                            final totalSpacing = spacing * (crossAxisCount - 1);
-                            final itemWidth =
-                                (gridConstraints.maxWidth - totalSpacing) /
-                                crossAxisCount;
-
-                            return Wrap(
-                              spacing: spacing,
-                              runSpacing: spacing,
-                              children: List.generate(projects.length, (idx) {
-                                return SizedBox(
-                                  key: ValueKey('${projects[idx].source}_$idx'),
-                                  width: itemWidth,
-                                  child: ProjectCard(
-                                    project: projects[idx],
-                                    index: idx,
-                                    busyAction: widget.provider.busy[idx],
-                                    onBackup: _onBackup,
-                                    onHistory: () => _onHistory(idx),
-                                    onEdit: () => _onEditProject(idx),
-                                    onRemove: () => _onRemoveProject(idx),
-                                    onPreview: () => _onPreview(idx),
-                                    onOpenSource: () async {
-                                      final ok =
-                                          await ExplorerService.openInExplorer(
-                                            projects[idx].source,
-                                          );
-                                      if (!ok) {
-                                        _showToast(
-                                          'Source folder not found.',
-                                          'error',
-                                        );
-                                      }
-                                    },
-                                    onOpenDestination: () async {
-                                      final dst = widget.provider
-                                          .resolveDestination(projects[idx]);
-                                      final ok =
-                                          await ExplorerService.openInExplorer(
-                                            dst,
-                                          );
-                                      if (!ok) {
-                                        _showToast(
-                                          'Destination folder not found.',
-                                          'error',
-                                        );
-                                      }
-                                    },
-                                    showToast: _showToast,
+                    : Row(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          ProjectSidebar(
+                            projects: projects,
+                            selectedIndex: _selectedIndex < projects.length
+                                ? _selectedIndex
+                                : 0,
+                            onSelect: (idx) {
+                              setState(() => _selectedIndex = idx);
+                              _loadHistoryForSelected();
+                            },
+                          ),
+                          Expanded(
+                            child: Builder(
+                              builder: (context) {
+                                final activeIdx =
+                                    _selectedIndex < projects.length
+                                    ? _selectedIndex
+                                    : 0;
+                                final activeProject = projects[activeIdx];
+                                return ProjectDetailPane(
+                                  key: ValueKey(
+                                    '${activeProject.source}_$activeIdx',
                                   ),
+                                  project: activeProject,
+                                  index: activeIdx,
+                                  busyAction: widget.provider.busy[activeIdx],
+                                  historyRows: _historyRows,
+                                  isHistoryLoading: _isHistoryLoading,
+                                  onBackup: _onBackup,
+                                  onEdit: () => _onEditProject(activeIdx),
+                                  onRemove: () => _onRemoveProject(activeIdx),
+                                  onPreview: () => _onPreview(activeIdx),
+                                  onOpenSource: () async {
+                                    final ok =
+                                        await ExplorerService.openInExplorer(
+                                          activeProject.source,
+                                        );
+                                    if (!ok) {
+                                      _showToast(
+                                        'Source folder not found.',
+                                        'error',
+                                      );
+                                    }
+                                  },
+                                  onOpenDestination: () async {
+                                    final dst = widget.provider
+                                        .resolveDestination(activeProject);
+                                    final ok =
+                                        await ExplorerService.openInExplorer(
+                                          dst,
+                                        );
+                                    if (!ok) {
+                                      _showToast(
+                                        'Destination folder not found.',
+                                        'error',
+                                      );
+                                    }
+                                  },
+                                  onDeleteBackups: (filenames) =>
+                                      _onDeleteBackups(activeIdx, filenames),
+                                  showToast: _showToast,
                                 );
-                              }),
-                            );
-                          },
-                        ),
+                              },
+                            ),
+                          ),
+                        ],
                       ),
               ),
             ],

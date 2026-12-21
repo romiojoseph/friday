@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import '../../theme/app_spacing.dart';
 import '../../theme/app_typography.dart';
 
@@ -23,7 +23,7 @@ class StatusBadge extends StatelessWidget {
         const SizedBox(width: AppSpacing.xxs),
         Text(
           label,
-          style: AppTypography.caption.copyWith(
+          style: AppTypography.label.copyWith(
             color: color,
             fontWeight: FontWeight.w600,
           ),

@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:phosphoricons_flutter/phosphoricons_flutter.dart';
 import 'package:url_launcher/url_launcher.dart';
 import 'package:window_manager/window_manager.dart';
@@ -6,42 +6,29 @@ import '../../theme/app_colors.dart';
 import '../../theme/app_spacing.dart';
 import '../../theme/app_typography.dart';
 import '../../utils/app_constants.dart';
+import '../../utils/window_utils.dart';
 import '../common/app_button.dart';
 
-class WindowCaptionButton extends StatefulWidget {
-  final Widget icon;
+class _TrafficLightButton extends StatefulWidget {
+  final Color color;
+  final IconData icon;
   final VoidCallback onTap;
-  final bool isClose;
 
-  const WindowCaptionButton({
-    super.key,
+  const _TrafficLightButton({
+    required this.color,
     required this.icon,
     required this.onTap,
-    this.isClose = false,
   });
 
   @override
-  State<WindowCaptionButton> createState() => _WindowCaptionButtonState();
+  State<_TrafficLightButton> createState() => _TrafficLightButtonState();
 }
 
-class _WindowCaptionButtonState extends State<WindowCaptionButton> {
+class _TrafficLightButtonState extends State<_TrafficLightButton> {
   bool _isHovered = false;
 
   @override
   Widget build(BuildContext context) {
-    Color bg = Colors.transparent;
-    Color iconColor = AppColors.neutral9;
-
-    if (_isHovered) {
-      if (widget.isClose) {
-        bg = AppColors.dangerBase;
-        iconColor = AppColors.neutral12;
-      } else {
-        bg = AppColors.neutral3;
-        iconColor = AppColors.neutral12;
-      }
-    }
-
     return MouseRegion(
       cursor: SystemMouseCursors.click,
       onEnter: (_) => setState(() => _isHovered = true),
@@ -50,16 +37,60 @@ class _WindowCaptionButtonState extends State<WindowCaptionButton> {
         behavior: HitTestBehavior.opaque,
         onTap: widget.onTap,
         child: Container(
-          width: 44,
-          height: 38,
-          color: bg,
-          alignment: Alignment.center,
-          child: IconTheme(
-            data: IconThemeData(color: iconColor, size: 14),
-            child: widget.icon,
+          width: 12,
+          height: 12,
+          decoration: BoxDecoration(
+            color: widget.color,
+            shape: BoxShape.circle,
           ),
+          alignment: Alignment.center,
+          child: _isHovered
+              ? Icon(widget.icon, size: 8, color: AppColors.neutral0)
+              : null,
         ),
       ),
+    );
+  }
+}
+
+class _TrafficLightGroup extends StatelessWidget {
+  final bool isMaximized;
+  final VoidCallback onMinimize;
+  final VoidCallback onMaximizeRestore;
+  final VoidCallback onClose;
+
+  const _TrafficLightGroup({
+    required this.isMaximized,
+    required this.onMinimize,
+    required this.onMaximizeRestore,
+    required this.onClose,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        _TrafficLightButton(
+          color: AppColors.windowMinimize,
+          icon: PhosphorIconsBold.minus,
+          onTap: onMinimize,
+        ),
+        const SizedBox(width: 8),
+        _TrafficLightButton(
+          color: AppColors.windowMaximize,
+          icon: isMaximized
+              ? PhosphorIconsBold.arrowsInSimple
+              : PhosphorIconsBold.arrowsOutSimple,
+          onTap: onMaximizeRestore,
+        ),
+        const SizedBox(width: 8),
+        _TrafficLightButton(
+          color: AppColors.windowClose,
+          icon: PhosphorIconsBold.x,
+          onTap: onClose,
+        ),
+      ],
     );
   }
 }
@@ -82,6 +113,7 @@ class AppHeader extends StatefulWidget {
 
 class _AppHeaderState extends State<AppHeader> {
   bool _isMaximized = false;
+  Window? _window;
   ListenerId? _listenerId;
 
   @override
@@ -91,15 +123,15 @@ class _AppHeaderState extends State<AppHeader> {
   }
 
   void _initWindow() {
-    final window = WindowManager.instance.getCurrent();
+    final window = getAppWindow();
+    _window = window;
     if (window != null) {
-      if (mounted) {
-        setState(() => _isMaximized = window.isMaximized);
-      }
+      _isMaximized = window.isMaximized;
       _listenerId = window.addListener((event) {
         if (event is WindowMaximizedEvent) {
           if (mounted) setState(() => _isMaximized = true);
-        } else if (event is WindowRestoredEvent || event is WindowResizedEvent) {
+        } else if (event is WindowRestoredEvent ||
+            event is WindowResizedEvent) {
           if (mounted) {
             final max = window.isMaximized;
             if (_isMaximized != max) {
@@ -114,8 +146,7 @@ class _AppHeaderState extends State<AppHeader> {
   @override
   void dispose() {
     if (_listenerId != null) {
-      final window = WindowManager.instance.getCurrent();
-      window?.removeListener(_listenerId!);
+      _window?.removeListener(_listenerId!);
     }
     super.dispose();
   }
@@ -135,21 +166,13 @@ class _AppHeaderState extends State<AppHeader> {
               mainAxisSize: MainAxisSize.min,
               children: [
                 const SizedBox(width: AppSpacing.md),
-                Image.asset(
-                  'assets/app_icon.png',
-                  width: 22,
-                  height: 22,
-                  filterQuality: FilterQuality.medium,
-                ),
-                const SizedBox(width: AppSpacing.xs),
                 Text(
                   'Friday Backup Manager',
-                  style: AppTypography.body.copyWith(
-                    color: AppColors.neutral10,
+                  style: AppTypography.caption.copyWith(
+                    color: AppColors.neutral9,
                     fontWeight: FontWeight.w600,
                   ),
                 ),
-                const SizedBox(width: AppSpacing.md),
               ],
             ),
           ),
@@ -218,44 +241,27 @@ class _AppHeaderState extends State<AppHeader> {
               ),
             ],
           ),
-          const SizedBox(width: AppSpacing.sm),
-          Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              WindowCaptionButton(
-                icon: Icon(PhosphorIconsBold.minus),
-                onTap: () {
-                  final window = WindowManager.instance.getCurrent();
-                  window?.minimize();
-                },
-              ),
-              WindowCaptionButton(
-                icon: Icon(
-                  _isMaximized
-                      ? PhosphorIconsBold.copy
-                      : PhosphorIconsBold.square,
-                ),
-                onTap: () {
-                  final window = WindowManager.instance.getCurrent();
-                  if (window != null) {
-                    if (window.isMaximized) {
-                      window.unmaximize();
-                    } else {
-                      window.maximize();
-                    }
-                  }
-                },
-              ),
-              WindowCaptionButton(
-                isClose: true,
-                icon: Icon(PhosphorIconsBold.x),
-                onTap: () {
-                  final window = WindowManager.instance.getCurrent();
-                  window?.close();
-                },
-              ),
-            ],
+          const SizedBox(width: AppSpacing.xxl),
+          _TrafficLightGroup(
+            isMaximized: _isMaximized,
+            onMinimize: () {
+              getAppWindow()?.minimize();
+            },
+            onMaximizeRestore: () {
+              final window = getAppWindow();
+              if (window != null) {
+                if (window.isMaximized) {
+                  window.unmaximize();
+                } else {
+                  window.maximize();
+                }
+              }
+            },
+            onClose: () {
+              getAppWindow()?.close();
+            },
           ),
+          const SizedBox(width: AppSpacing.md),
         ],
       ),
     );

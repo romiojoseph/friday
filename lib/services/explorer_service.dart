@@ -18,20 +18,6 @@ class ExplorerService {
     }
   }
 
-  static Future<bool> revealInExplorer(String filePath) async {
-    try {
-      final file = File(filePath);
-      if (!await file.exists()) {
-        final dir = Directory(filePath);
-        if (!await dir.exists()) return false;
-      }
-      await Process.run('explorer', ['/select,', filePath]);
-      return true;
-    } catch (_) {
-      return false;
-    }
-  }
-
   static Future<String?> pickDirectory({String? dialogTitle}) async {
     try {
       final uri = await FilePicker.pickDirectory(

@@ -43,7 +43,12 @@ class DatabaseService {
     return await databaseFactoryFfi.openDatabase(
       dbPath,
       options: OpenDatabaseOptions(
-        version: 3,
+        version: 4,
+        onConfigure: (db) async {
+          await db.execute('PRAGMA foreign_keys = ON;');
+          await db.execute('PRAGMA journal_mode = WAL;');
+          await db.execute('PRAGMA busy_timeout = 5000;');
+        },
         onCreate: (db, version) async {
           await db.execute('''
             CREATE TABLE IF NOT EXISTS settings (
@@ -100,10 +105,10 @@ class DatabaseService {
 
           try {
             await db.execute(
-              'CREATE INDEX IF NOT EXISTS idx_backups_project_name ON backups (project_name);',
+              'CREATE INDEX IF NOT EXISTS idx_backups_project_version ON backups (project_name COLLATE NOCASE, version DESC);',
             );
             await db.execute(
-              'CREATE INDEX IF NOT EXISTS idx_backups_filename ON backups (filename);',
+              'CREATE UNIQUE INDEX IF NOT EXISTS idx_backups_project_version_unique ON backups (project_name COLLATE NOCASE, version);',
             );
           } catch (_) {}
         },
@@ -139,6 +144,24 @@ class DatabaseService {
                 'CREATE INDEX IF NOT EXISTS idx_backups_filename ON backups (filename);',
               );
             } catch (_) {}
+          }
+          if (oldVersion < 4) {
+            await db.execute('DROP INDEX IF EXISTS idx_backups_filename;');
+            await db.execute('DROP INDEX IF EXISTS idx_backups_project_name;');
+            await db.execute(
+              'CREATE INDEX IF NOT EXISTS idx_backups_project_version ON backups (project_name COLLATE NOCASE, version DESC);',
+            );
+            await db.execute('''
+              DELETE FROM backups
+              WHERE id NOT IN (
+                SELECT MAX(id)
+                FROM backups
+                GROUP BY LOWER(project_name), version
+              )
+            ''');
+            await db.execute(
+              'CREATE UNIQUE INDEX IF NOT EXISTS idx_backups_project_version_unique ON backups (project_name COLLATE NOCASE, version);',
+            );
           }
         },
       ),
@@ -212,28 +235,93 @@ class DatabaseService {
     );
   }
 
-  Future<void> saveProjects(List<Project> projects) async {
+  Map<String, Object?> _projectToMap(Project p) {
+    return {
+      'name': p.name,
+      'source': p.source,
+      'destination': p.destination,
+      'version': p.version,
+      'max_limit': p.limit,
+      'use_global_destination': p.useGlobalDestination ? 1 : 0,
+      'use_project_subfolder': p.useProjectSubfolder ? 1 : 0,
+      'exclusion_rules': p.exclusionRules,
+      'content_hash': p.contentHash,
+      'last_backup': p.lastBackup,
+      'last_zip_name': p.lastZipName,
+      'backup_hashes': jsonEncode(p.backupHashes),
+    };
+  }
+
+  Map<String, Object?> _backupToMap(String projectName, BackupItem item) {
+    return {
+      'project_name': projectName,
+      'filename': item.filename,
+      'version': item.version,
+      'timestamp': item.timestamp,
+      'size': item.size,
+      'note': item.note,
+      'zip_hash': item.zipHash,
+      'integrity': item.integrity,
+      'file_count': item.fileCount,
+      'folder_count': item.folderCount,
+      'excluded_count': item.excludedCount,
+      'added_count': item.addedCount,
+      'modified_count': item.modifiedCount,
+      'deleted_count': item.deletedCount,
+      'files': jsonEncode(item.files.map((f) => f.toJson()).toList()),
+    };
+  }
+
+  Future<void> upsertProject(Project proj) async {
+    final db = await database;
+    final data = _projectToMap(proj);
+    final updated = await db.update(
+      'projects',
+      data,
+      where: 'LOWER(name) = LOWER(?)',
+      whereArgs: [proj.name],
+    );
+    if (updated == 0) {
+      await db.insert('projects', data);
+    }
+  }
+
+  Future<void> renameAndUpdateProject(String oldName, Project updated) async {
     final db = await database;
     await db.transaction((txn) async {
-      await txn.delete('projects');
-      final batch = txn.batch();
-      for (final p in projects) {
-        batch.insert('projects', {
-          'name': p.name,
-          'source': p.source,
-          'destination': p.destination,
-          'version': p.version,
-          'max_limit': p.limit,
-          'use_global_destination': p.useGlobalDestination ? 1 : 0,
-          'use_project_subfolder': p.useProjectSubfolder ? 1 : 0,
-          'exclusion_rules': p.exclusionRules,
-          'content_hash': p.contentHash,
-          'last_backup': p.lastBackup,
-          'last_zip_name': p.lastZipName,
-          'backup_hashes': jsonEncode(p.backupHashes),
-        });
+      final count = await txn.update(
+        'projects',
+        _projectToMap(updated),
+        where: 'LOWER(name) = LOWER(?)',
+        whereArgs: [oldName],
+      );
+      if (count == 0) {
+        await txn.insert('projects', _projectToMap(updated));
       }
-      await batch.commit(noResult: true);
+      if (oldName.toLowerCase() != updated.name.toLowerCase()) {
+        await txn.update(
+          'backups',
+          {'project_name': updated.name},
+          where: 'LOWER(project_name) = LOWER(?)',
+          whereArgs: [oldName],
+        );
+      }
+    });
+  }
+
+  Future<void> deleteProjectAndBackups(String projectName) async {
+    final db = await database;
+    await db.transaction((txn) async {
+      await txn.delete(
+        'projects',
+        where: 'LOWER(name) = LOWER(?)',
+        whereArgs: [projectName],
+      );
+      await txn.delete(
+        'backups',
+        where: 'LOWER(project_name) = LOWER(?)',
+        whereArgs: [projectName],
+      );
     });
   }
 
@@ -241,25 +329,55 @@ class DatabaseService {
     final db = await database;
     await db.insert(
       'backups',
-      {
-        'project_name': projectName,
-        'filename': item.filename,
-        'version': item.version,
-        'timestamp': item.timestamp,
-        'size': item.size,
-        'note': item.note,
-        'zip_hash': item.zipHash,
-        'integrity': item.integrity,
-        'file_count': item.fileCount,
-        'folder_count': item.folderCount,
-        'excluded_count': item.excludedCount,
-        'added_count': item.addedCount,
-        'modified_count': item.modifiedCount,
-        'deleted_count': item.deletedCount,
-        'files': jsonEncode(item.files.map((f) => f.toJson()).toList()),
-      },
+      _backupToMap(projectName, item),
       conflictAlgorithm: ConflictAlgorithm.replace,
     );
+  }
+
+  Future<void> recordBackupAndUpdateProject(
+    String projectName,
+    BackupItem? item,
+    Project updatedProject,
+  ) async {
+    final db = await database;
+    await db.transaction((txn) async {
+      if (item != null) {
+        await txn.insert(
+          'backups',
+          _backupToMap(projectName, item),
+          conflictAlgorithm: ConflictAlgorithm.replace,
+        );
+      }
+      await txn.update(
+        'projects',
+        _projectToMap(updatedProject),
+        where: 'LOWER(name) = LOWER(?)',
+        whereArgs: [updatedProject.name],
+      );
+    });
+  }
+
+  Future<void> deleteBackupsAndUpdateProject(
+    List<String> filenames,
+    Project updatedProject,
+  ) async {
+    final db = await database;
+    await db.transaction((txn) async {
+      if (filenames.isNotEmpty) {
+        final placeholders = List.filled(filenames.length, '?').join(',');
+        await txn.delete(
+          'backups',
+          where: 'filename IN ($placeholders)',
+          whereArgs: filenames,
+        );
+      }
+      await txn.update(
+        'projects',
+        _projectToMap(updatedProject),
+        where: 'LOWER(name) = LOWER(?)',
+        whereArgs: [updatedProject.name],
+      );
+    });
   }
 
   Future<List<BackupItem>> getBackupsForProject(String projectName) async {
@@ -268,7 +386,7 @@ class DatabaseService {
       final trimmed = projectName.trim();
       final rows = await db.query(
         'backups',
-        where: 'LOWER(project_name) = LOWER(?)',
+        where: 'project_name = ? COLLATE NOCASE',
         whereArgs: [trimmed],
         orderBy: 'version DESC',
       );
@@ -279,14 +397,6 @@ class DatabaseService {
       return [];
     }
   }
-
-  Future<void> deleteBackupRecords(List<String> filenames) async {
-    if (filenames.isEmpty) return;
-    final db = await database;
-    final placeholders = List.filled(filenames.length, '?').join(',');
-    await db.delete('backups', where: 'filename IN ($placeholders)', whereArgs: filenames);
-  }
-
 
   Future<void> close() async {
     if (_db != null) {

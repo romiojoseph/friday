@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:phosphoricons_flutter/phosphoricons_flutter.dart';
 import '../../theme/app_colors.dart';
 import '../../theme/app_spacing.dart';
@@ -102,8 +102,8 @@ class AppDialogHeader extends StatelessWidget {
         Text(
           title!,
           style: AppTypography.heading6.copyWith(
-            color: AppColors.neutral11,
-            fontWeight: FontWeight.bold,
+            color: AppColors.neutral9,
+            fontWeight: FontWeight.w600,
           ),
         );
 
@@ -155,9 +155,6 @@ class AppDialogFooter extends StatelessWidget {
       spacedChildren.add(children[i]);
     }
 
-    return Row(
-      mainAxisAlignment: mainAxisAlignment,
-      children: spacedChildren,
-    );
+    return Row(mainAxisAlignment: mainAxisAlignment, children: spacedChildren);
   }
 }
